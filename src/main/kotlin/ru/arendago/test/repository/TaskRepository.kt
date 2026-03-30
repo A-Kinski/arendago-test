@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.GeneratedKeyHolder
 import org.springframework.stereotype.Repository
 import ru.arendago.test.entities.Task
 import ru.arendago.test.enums.TaskStatus
@@ -32,20 +33,23 @@ class TaskRepository(private val jdbcClient: JdbcClient) {
     """.trimIndent()
 
     fun save(task: Task): Task {
-        val now = LocalDateTime.now()
         val savedTask = task.copy(
-            createdAt = task.createdAt ?: now,
-            updatedAt = now
+            createdAt = task.createdAt,
+            updatedAt = LocalDateTime.now()
         )
 
-        val id = jdbcClient.sql(INSERT_TASK)
+        val keyHolder = GeneratedKeyHolder()
+
+        jdbcClient.sql(INSERT_TASK)
             .param("title", savedTask.title)
             .param("description", savedTask.description)
             .param("status", savedTask.status.name)
             .param("created_at", savedTask.createdAt)
             .param("updated_at", savedTask.updatedAt)
-            .query { rs, _ -> rs.getLong("id") }
-            .single()
+            .update(keyHolder, "id")
+
+        val id = keyHolder.key?.toLong()
+            ?: throw RuntimeException("Failed to retrieve generated ID")
 
         return savedTask.copy(id = id)
     }
